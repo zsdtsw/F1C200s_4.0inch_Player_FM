@@ -1,0 +1,109 @@
+# F1C200s 4.0inch Player - buildroot 根文件系统配置
+# 内核(5.7.1)与 uboot 由 build.sh 单独编译, 此处只构建根文件系统 tar 包, 不重复编内核/uboot.
+
+# Target options
+BR2_arm=y
+BR2_arm926t=y
+
+# Build the userland toolchain for ARM926/ARMv5TEJ. The SDK's prebuilt
+# Linaro arm-linux-gnueabi toolchain defaults to ARMv7 and its libc/loader
+# are not executable on F1C200s.
+BR2_TOOLCHAIN_BUILDROOT=y
+# BR2_TOOLCHAIN_EXTERNAL is not set
+BR2_TOOLCHAIN_BUILDROOT_GLIBC=y
+
+# System configuration
+BR2_TARGET_GENERIC_HOSTNAME="f1c200s-player"
+BR2_TARGET_GENERIC_ISSUE="Welcome to F1C200s 4.0inch Player"
+BR2_TARGET_GENERIC_GETTY_PORT="ttyS0"
+BR2_TARGET_GENERIC_GETTY_BAUDRATE_115200=y
+
+# 此处不编译内核/uboot (由 buildroot 之外用 5.7.1 单独编), 避免重复下载 6.5.9 与版本错配.
+# 内核头使用 buildroot 默认即可 (用户态用较新头编译, 运行在 5.7.1 内核上无碍).
+
+# Filesystem images: tar + UBIFS/UBI for SPI NAND (W25N01GV: 2048-page/128KiB-block)
+BR2_TARGET_ROOTFS_TAR=y
+BR2_TARGET_ROOTFS_UBIFS=y
+BR2_TARGET_ROOTFS_UBIFS_LEBSIZE=0x1F000
+BR2_TARGET_ROOTFS_UBIFS_MINIOSIZE=0x800
+BR2_TARGET_ROOTFS_UBIFS_MAXLEBCNT=1000
+BR2_TARGET_ROOTFS_UBI=y
+BR2_TARGET_ROOTFS_UBI_PEBSIZE=0x20000
+BR2_TARGET_ROOTFS_UBI_SUBSIZE=2048
+# UBI/UBIFS maintenance tools; runtime bad-block handling is provided by kernel UBI.
+BR2_PACKAGE_MTD=y
+
+# Required host utilities (genimage/dosfstools/mtools/e2fsprogs 用于生成最终镜像;
+# sunxi-tools 已移除: 烧录走自备 xfel, 不再需要 host 上的 sunxi-fel 等, 且它的源码
+# 在 github/sources.buildroot.net 抖动时会导致下载卡死)
+BR2_PACKAGE_HOST_DOSFSTOOLS=y
+BR2_PACKAGE_HOST_E2FSPROGS=y
+BR2_PACKAGE_HOST_GENIMAGE=y
+BR2_PACKAGE_HOST_MTOOLS=y
+
+# 下载源说明 (本环境实测):
+#  - 华为云 mirrors.huaweicloud.com/buildroot 是"毒性镜像": 对任意包都返回 HTTP 200 的
+#    HTML 假页面, 导致 buildroot 哈希校验失败("wrong sha256 / MITM attack"). 已移除.
+#  - 各综合镜像(bfsu/nju/tencent/aliyun/sources.buildroot.net 的 /buildroot 路径)对部分
+#    包(如 gettext-tiny)返回 404, 不可作统一兜底.
+#  - 可行策略: 去掉 PRIMARY_SITE, 让 buildroot 回退到每个包自身的 _SITE (多为 github /
+#    gnu / kernel.org, 本环境 wget 可达且哈希正确); 被墙或不可达的包用 _output_/dl 预置绕过.
+#  - 被墙/预置的包: zlib(www.zlib.net 不可达, 用 github releases 预置), wireless_tools,
+#    android-tools, gettext-tiny(自身 _SITE 即 github, 现可达).
+BR2_GNU_MIRROR="https://mirrors.aliyun.com/gnu"
+BR2_KERNEL_MIRROR="https://cdn.kernel.org/pub"
+# 不再设 PRIMARY_SITE(毒性), 仅保留官方备份站作为最后兜底
+BR2_BACKUP_SITE="https://sources.buildroot.net"
+# 下载缓存统一放在 _output_/dl (所有构建产物都在 _output_ 下, SDK 根不再有 _dl)
+
+# RTL8723BU WiFi + SSH 相关用户态
+# USB 口给 RTL8723BU WiFi 用, 不再走 adb; 改用 dropbear 经 WiFi 登录(轻量, 官方源可达)
+BR2_PACKAGE_DROPBEAR=y
+BR2_PACKAGE_WPA_SUPPLICANT=y
+BR2_PACKAGE_WIRELESS_TOOLS=y
+# rfkill 在 buildroot 2024.02 已并入 util-linux (原 BR2_PACKAGE_RFKILL 已移除, 写旧名会触发 legacy)
+BR2_PACKAGE_UTIL_LINUX_RFKILL=y
+BR2_PACKAGE_USBUTILS=y
+# MP3 解码库: libmad (全定点运算, 适合无 FPU 的 F1C200s). ASO 默认开, 带 ARM 加速.
+# 源码由 buildroot 编 rootfs 时自行从 snapshot.debian.org 下载 (可达, 302 重定向 wget 自动跟随).
+# music 模块用 SYSROOT 链接: -I${SYSROOT}/usr/include -L${SYSROOT}/usr/lib -lmad
+BR2_PACKAGE_LIBMAD=y
+
+# 网络时间 + 天气所需
+#  - openssl: wget/HTTPS 与 ntpd 的 TLS 后端
+#  - wget:    从 wttr.in 拉取天气(HTTPS)
+#  - ntp(sntp): 联网后校时(也可回退 ntpd -q)
+#  - tzdata + 本地时区: 让 localtime() 显示中国时间(UI 用本地时间时生效)
+BR2_PACKAGE_OPENSSL=y
+BR2_PACKAGE_WGET=y
+BR2_PACKAGE_NTP=y
+BR2_PACKAGE_NTP_SNTP=y
+BR2_PACKAGE_TZDATA=y
+BR2_TARGET_LOCALTIME="Asia/Shanghai"
+
+# BLE (手机经 BLE 控制播放): bluez5(Central, 经 D-Bus) + GLib(GDBus) + D-Bus 系统总线
+# 以及 RTL8723BU 蓝牙固件(经内核 btusb 加载). bluez5 会自动选中 dbus/libglib2,
+# 这里再显式写出以便审阅.
+BR2_PACKAGE_DBUS=y
+BR2_PACKAGE_LIBGLIB2=y
+BR2_PACKAGE_BLUEZ5_UTILS=y
+BR2_PACKAGE_BLUEZ5_UTILS_CLIENT=y
+# Realtek(RTL8723BU) 蓝牙固件, 供内核 btusb 加载(需内核开启 CONFIG_BT_HCIBTUSB)
+BR2_PACKAGE_LINUX_FIRMWARE=y
+BR2_PACKAGE_LINUX_FIRMWARE_RTL_87XX_BT=y
+
+# 音频: 本地声卡(ALSA) + bluez-alsa(A2DP Sink 解码, 供 bluetooth/music 出声).
+# 音频解码统一用 libmad(见上方): 全定点、带 ARM 加速, 适合无 FPU 的 F1C200s.
+# bluez-alsa 依赖 ALSA_LIB 与 bluez5(已开), 这里显式写出以便审阅.
+BR2_PACKAGE_ALSA_LIB=y
+BR2_PACKAGE_ALSA_UTILS=y
+# aplay/amixer are the console-side playback tools for local HPOUT
+BR2_PACKAGE_ALSA_UTILS_APLAY=y
+BR2_PACKAGE_ALSA_UTILS_ALSAMIXER=y
+BR2_PACKAGE_BLUEZ_ALSA=y
+# ffmpeg 已禁用: 软件解码 mp3/aac 在本 SoC 上过于卡顿, 且体积大.
+# 命令行 MP3 播放用 buildroot 现成的 madplay (libmad 定点解码 + ALSA 输出):
+#   madplay /mnt/sd/xxx.mp3
+# BR2_PACKAGE_FFMPEG=y
+BR2_PACKAGE_MADPLAY=y
+BR2_PACKAGE_MADPLAY_ALSA=y

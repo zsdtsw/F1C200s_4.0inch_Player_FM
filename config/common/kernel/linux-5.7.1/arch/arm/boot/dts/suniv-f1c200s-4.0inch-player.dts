@@ -1,0 +1,294 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR X11)
+/*
+ * F1C200s 4.0inch Player (SF) board
+ *
+ * Pin map (see cfg/pins_cfg.md):
+ *   SPI NAND (W25N01GV) : PC0-CLK PC1-CS PC2-MISO PC3-MOSI  (boot device)
+ *   SD card             : PF0-PF5
+ *   Console (UART0)     : PE0-RX PE1-TX
+ *   USB (RTL8723BU/ADB) : USB PHY
+ *   LCD PWM (backlight) : PE6
+ *   Touch (I2C)         : PE11-SCK PE12-SDA  (RST PE9 / INT PE10, 本板 doc/pins_cfg.md)
+ *
+ * LCD: 4.0 寸 RGB666 屏, 物理分辨率 480x480 (本文件以配置形式"指定"该分辨率,
+ * 见下方 panel/display-timings). 注意: linux-5.7.1 上游对 suniv 的显示引擎
+ * (DE/TCON) 驱动支持有限, 要让屏幕真正出图, 还需在 suniv-f1c100s.dtsi 补
+ * display-engine/tcon 节点, 并确保内核 sun4i-drm 支持 suniv 的 compatible ——
+ * 这些由 cfg/ 内其它完整文件提供, 不在本配置文件里实现。
+ */
+
+/dts-v1/;
+#include "suniv-f1c100s.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/pwm/pwm.h>
+
+/ {
+	model = "F1C200s 4.0inch Player (SF)";
+	compatible = "f1c200s-4.0inch-player", "allwinner,suniv-f1c200s",
+				 "allwinner,suniv-f1c100s";
+
+	aliases {
+		serial0 = &uart0;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	memory@80000000 {
+		reg = <0x80000000 0x4000000>; /* 64 MiB */
+	};
+
+	reg_vcc3v3: regulator-3v3 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc3v3";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+	};
+
+	/* PE5 = LCD_RST (doc/pins_cfg.md)。86panel 的 Linux 启动配置用
+	 * pwm-backlight 的 enable-gpios 在 probe/power_on 时把 PE5 拉高释放屏复位；
+	 * ESP32-S3 已验证工程同样先拉低 10ms 再拉高 120ms 复位屏。
+	 * 缺这一项时内核从未驱动 PE5，背光亮但屏控制器可能一直处于复位。
+	 */
+	backlight: backlight {
+		compatible = "pwm-backlight";
+		pwms = <&pwm 1 200000 PWM_POLARITY_INVERTED>; /* 5kHz: ESP32-S3 kLedcFreqHz=5000 */
+		power-supply = <&reg_vcc3v3>;
+		enable-gpios = <&pio 4 5 GPIO_ACTIVE_HIGH>; /* PE5 LCD_RST */
+		brightness-levels = <0 10 20 40 80 120 160 255>;
+		default-brightness-level = <6>;
+	};
+
+	/* 4.0 寸 RGB LCD, 物理分辨率 480x480.
+	 * 5.7.1 的 panel-simple 驱动不认 "simple-panel", 必须用 "panel-dpi" +
+	 * "panel-timing", 否则 drm_of_find_panel_or_bridge() 找不到 panel。
+	 * 时序与像素时钟对齐 ESP32-S3 工程已验证的配置(大显伟业 D395C930UV0):
+	 * PCLK 15MHz; HSYNC/VSYNC active low, DE active high.
+	 * 屏参只认这组值；10MHz / hbp43 / vbp12 那档出自 6.12 重做版(未出图),
+	 * 严禁拿来替换本节点时序。86panel 真正出图版是同为 5.7.1 的 14MHz 档
+	 * `dxwy,480x480`, 仅作像素时钟与采样沿的对照。
+	 *
+	 * pixelclk-active 的裁决(按 ESP32-S3 参考项目 2c439c3 的噪点修复):
+	 * 该提交把旧 main/_hardware/lcd_panel/lcd_rgb565.c 的
+	 * pclk_active_neg=1 / pclk_idle_high=1 翻转成 0 / 0，注释明确写
+	 * "翻转PCLK极性: 空闲低, 上升沿采样(治边缘五彩噪点)"；15MHz、24/4/4、
+	 * 18/2/2、16bit、bounce buffer 全部没动，即边缘噪点的唯一差异是 PCLK 相位。
+	 * 86panel 5.7.1 出图版是 PIXDATA_SAMPLE_POSEDGE / dclk 0°，其遗留现象
+	 * 恰好是"纯色正常、图片边缘噪点"，所以它不能当无噪点基线；上一版本节点
+	 * 的 <0>(phase 0°) 对齐的是这个仍有噪点的配置。
+	 * sun4i_tcon.c 注释写明无法用 IO_POL 逻辑反转 dclk，只能靠相位：
+	 * <1> -> DRIVE_POSEDGE -> clk_set_phase(dclk, 240°，等效翻转 PCLK)
+	 * <0> -> DRIVE_NEGEDGE -> clk_set_phase(dclk, 0°，旧配置)
+	 * 此项需上板裁决：若翻转后画面消失/整体错位，回退 <0> 并改查
+	 * panel-dpi 的 bpc/bus_format 与 FRM_CTL；不要把两次改动混在一起判读。
+	 *
+	 * 与 ESP32-S3 参考工程 APP/HD/display.cpp:74-87 逐项对照(屏参权威):
+	 *   15MHz / hbp24 hfp4 hpw4 / vbp18 vfp2 vpw2     -> 本节点已一致
+	 *   pclk_active_neg=0 / pclk_idle_high=0(翻转 PCLK 极性, 治边缘五彩噪点)
+	 *                                                -> pixelclk-active=<1>, dclk 240°(待上板)
+	 *   hsync_idle_low / vsync_idle_low = 0           -> hsync-active/vsync-active=<0>
+	 *   de_idle_high=0(DE 空闲低, 高有效)              -> de-active=<1>
+	 *   背光 kLedcFreqHz=5000(5kHz, 13bit duty)        -> pwms 周期 200000ns(已对齐)
+	 *   复位: 拉低 10ms -> 拉高 120ms                  -> pwm-backlight 无此精确时序, 待裁决
+	 *   数据位宽 RGB565 16bit                          -> 本板 PD0-PD21 按 RGB666(86panel), 不照搬位宽
+	 *
+	 * 已知参数缺口: panel-dpi 的 panel_dpi_probe() 不设 desc->bpc / bus_format,
+	 * connector->display_info 两项为 0；是否补齐需在板上读 TCON FRM_CTL 与
+	 * IO_POL 后裁决, 本轮不擅自改驱动(当前 FRM_CTL=0, 与出图版"关闭 dithering"一致)。
+	 */
+	panel: panel {
+		compatible = "panel-dpi";
+		power-supply = <&reg_vcc3v3>;
+		backlight = <&backlight>;
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&tcon0_out_panel>;
+			};
+		};
+
+		panel-timing {
+			clock-frequency = <15000000>;
+			hactive = <480>;
+			vactive = <480>;
+			hfront-porch = <4>;
+			hback-porch = <24>;
+			hsync-len = <4>;
+			vfront-porch = <2>;
+			vback-porch = <18>;
+			vsync-len = <2>;
+			hsync-active = <0>;
+			vsync-active = <0>;
+			de-active = <1>;
+			pixelclk-active = <1>;
+		};
+	};
+};
+
+&uart0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart0_pe_pins>;
+	status = "okay";
+};
+
+&spi0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&spi0_pc_pins>;
+	status = "okay";
+
+	spi-nand@0 {
+		compatible = "spi-nand";
+		reg = <0>;
+		spi-max-frequency = <20000000>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "uboot";
+				reg = <0x0 0x100000>;
+			};
+
+			partition@100000 {
+				label = "kernel";
+				reg = <0x100000 0x7c0000>;
+			};
+
+			partition@8c0000 {
+				label = "dtb";
+				reg = <0x8c0000 0x40000>;
+			};
+
+			partition@900000 {
+				label = "rootfs";
+				reg = <0x900000 0x7700000>;
+			};
+		};
+	};
+};
+
+&mmc0 {
+	broken-cd;
+	bus-width = <4>;
+	disable-wp;
+	vmmc-supply = <&reg_vcc3v3>;
+	status = "okay";
+};
+
+&otg_sram {
+	status = "okay";
+};
+
+&usb_otg {
+	dr_mode = "host";
+	status = "okay";
+};
+
+&usbphy {
+	status = "okay";
+};
+
+&pwm {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pwm1_pe6_pins>;
+	status = "okay";
+};
+
+&de {
+	status = "okay";
+};
+
+/* DE1 显示链 FE0 → BE0 → TCON0 → panel（86panel 5.7.1 出图版）。
+ * cedarx 占 interrupts = <34>，FE0<30>/BE0<31> 不冲突。 */
+&fe0 {
+	status = "okay";
+};
+
+&be0 {
+	status = "okay";
+};
+
+&tcon0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&lcd_pd_pins>;
+	status = "okay";
+
+	ports {
+		port@1 {
+			tcon0_out_panel: endpoint {
+				remote-endpoint = <&panel_in>;
+			};
+		};
+	};
+};
+
+/* 触摸总线：硬件 I2C0 (PE11=SCL / PE12=SDA，见 doc/pins_cfg.md)。
+ * 5.7.1 的 mv64xxx 遇到 BUS_ERR(status 0x00) 会把 FSM 锁住，cfg/ 里的
+ * i2c-mv64xxx.c 完整副本已合入上游总线恢复 + 传输前清 stale BUS_ERR：
+ * 正常传输始终由硬件控制器完成，只有出错时才短暂切到 GPIO 打 9 个 SCL
+ * 脉冲。这不是软件 i2c-gpio，不会用位操作跑正常触摸流量。 */
+&i2c0 {
+	pinctrl-names = "default", "gpio";
+	pinctrl-0 = <&i2c0_pe_pins>;
+	pinctrl-1 = <&i2c0_scl_gpio_pins>, <&i2c0_sda_gpio_pins>;
+	scl-gpios = <&pio 4 11 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>; /* PE11 */
+	sda-gpios = <&pio 4 12 GPIO_ACTIVE_HIGH>;                      /* PE12 */
+	clock-frequency = <100000>;
+	status = "okay";
+
+	touch@38 {
+		compatible = "edt,edt-ft5x06";
+		reg = <0x38>;
+		interrupt-parent = <&pio>;
+		interrupts = <4 10 IRQ_TYPE_EDGE_FALLING>; /* PE10 INT, 本板 doc/pins_cfg.md */
+		reset-gpios = <&pio 4 9 GPIO_ACTIVE_LOW>;  /* PE9 RST, 本板 doc/pins_cfg.md */
+		touchscreen-size-x = <480>;
+		touchscreen-size-y = <480>;
+	};
+};
+
+/* F1C200s on-chip audio codec -> HPOUT (headphone jack) */
+&codec {
+	allwinner,audio-routing = "Headphone", "HP",
+							  "Headphone", "HPCOM",
+							  "MIC", "Mic";
+	status = "okay";
+};
+
+/* CedarX VPU (H.264 decode) + Ion CMA memory, for cedar-x driver */
+&ve_sram {
+	status = "okay";
+};
+
+/ {
+	cedarx: video-codec@1c0e000 {
+		compatible = "allwinner,suniv-f1c100s-cedar";
+		reg = <0x01c0e000 0x1000>;
+		clocks = <&ccu CLK_BUS_VE>, <&ccu CLK_VE>, <&ccu CLK_DRAM_VE>;
+		clock-names = "ahb", "mod", "ram";
+		resets = <&ccu RST_BUS_VE>;
+		interrupts = <34>;
+		allwinner,sram = <&ve_sram 1>;
+		status = "okay";
+	};
+
+	ion: ion {
+		compatible = "allwinner,sunxi-ion";
+		status = "okay";
+
+		heap_cma@0 {
+			compatible = "allwinner,cma";
+			heap-name = "cma";
+			heap-id = <0x4>;
+			heap-base = <0x0>;
+			heap-size = <0x0>;
+			heap-type = "ion_cma";
+		};
+	};
+};

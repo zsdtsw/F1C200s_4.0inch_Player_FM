@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Copyright 2022 Arm Ltd,
+ * based on work:
+ *   Copyright 2022 Icenowy Zheng <uwu@icenowy.me>
+ *
+ * Re-targeted for the 4.0inch Player (SF) board:
+ *   - console on UART0 (PE0/PE1)
+ *   - boot from SPI NAND (W25N01GV) on SPI0 (PC0-PC3)
+ *   - SD card on SDC0 (PF0-PF5)
+ *   - USB OTG for RTL8723BU WiFi / ADB
+ */
+
+/dts-v1/;
+#include "suniv-f1c100s.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+
+/ {
+	model = "F1C200s 4.0inch Player (SF)";
+	compatible = "f1c200s-4.0inch-player", "allwinner,suniv-f1c200s",
+		     "allwinner,suniv-f1c100s";
+
+	aliases {
+		serial0 = &uart0;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	reg_vcc3v3: regulator-3v3 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc3v3";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+	};
+};
+
+&mmc0 {
+	broken-cd;
+	bus-width = <4>;
+	disable-wp;
+	vmmc-supply = <&reg_vcc3v3>;
+	status = "okay";
+};
+
+&otg_sram {
+	status = "okay";
+};
+
+&spi0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&spi0_pc_pins>;
+	status = "disabled";
+
+	flash@0 {
+		compatible = "spi-nand";
+		reg = <0>;
+		spi-max-frequency = <50000000>;
+		spi-rx-bus-width = <4>;
+		spi-tx-bus-width = <4>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "uboot";
+				reg = <0x0 0x100000>;
+			};
+
+			partition@100000 {
+				label = "kernel";
+				reg = <0x100000 0x7c0000>;
+			};
+
+			partition@8c0000 {
+				label = "dtb";
+				reg = <0x8c0000 0x40000>;
+			};
+
+			partition@900000 {
+				label = "rootfs";
+				reg = <0x900000 0x7700000>;
+			};
+		};
+	};
+};
+
+&uart0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart0_pe_pins>;
+	status = "okay";
+};
+
+&uart1 {
+	status = "disabled";
+};
+
+/*
+ * USB used for RTL8723BU WiFi and USB download/ADB (TS3USB221 switches
+ * between the two). Host mode lets the WiFi module work; FEL/USB download
+ * is handled by the BROM regardless of this setting.
+ */
+&usb_otg {
+	dr_mode = "host";
+	status = "okay";
+};
+
+&usbphy {
+	status = "okay";
+};
