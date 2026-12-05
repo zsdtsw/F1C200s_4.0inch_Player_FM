@@ -90,13 +90,13 @@ INSTALL_DEPS=0 ./build.sh       # 缺少主机工具时只提示，不自动安�
 
 本工程是本人利用业余时间摸索完成的，前后投入了不少时间和精力，也花了一些钱。如果它对你有所帮助，欢迎点个 Star；有余力的话，也可以扫码赞赏支持，让我有条件和动力继续维护下去。
 
-当然，什么都不做也完全没有影响。工程完全开放，不搞任何隐藏付费，你下载到的就是一整套可以直接使用的代码。
+当然，什么都不做也完全没有影响。工程完全开放，不搞任何隐藏付费，祝你使用愉快。
 
 <div align="center">
 
 | 微信 | 支付宝 |
 |:---:|:---:|
-| <img src="asset_for_README/pay_to_shemesh-weixin.jpg" width="240" alt="微信收款码"> | <img src="asset_for_README/pay_to_shemesh-zhifubao.jpg" width="240" alt="支付宝收款码"> |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<img src="asset_for_README/pay_to_shemesh-weixin.jpg" width="220" alt="微信收款码">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<img src="asset_for_README/pay_to_shemesh-zhifubao.jpg" width="220" alt="支付宝收款码">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; |
 
 </div>
 
