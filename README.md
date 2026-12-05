@@ -1,4 +1,4 @@
-# F1C200s_4.0inch_Player_FW
+# F1C200s_4.0inch_Player_FM
 
 基于 F1C200s 的 4.0 寸方屏音乐播放器固件配置工程。
 
@@ -6,9 +6,9 @@
 
 | 路径 | 说明 |
 |---|---|
-| `FW_project/SDK/` | `SDK.tar.gz` 解压出的 SDK 源码（`uboot`、`kernel`、`rootfs`），只读 |
-| `FW_project/_build_/` | 中间文件：`dl/` 下载缓存、`<板型>/{uboot,kernel,rootfs}`、`rootfs_overlay` |
-| `FW_project/_output_/` | 最终固件：`f1c200s_nand.img`、`f1c200s_sdcard.img`、`zImage`、DTB、`rootfs.tar/ubi` |
+| `FM_project/SDK/` | `SDK.tar.gz` 解压出的 SDK 源码（`uboot`、`kernel`、`rootfs`），只读 |
+| `FM_project/_build_/` | 中间文件：`dl/` 下载缓存、`<板型>/{uboot,kernel,rootfs}`、`rootfs_overlay` |
+| `FM_project/_output_/` | 最终固件：`f1c200s_nand.img`、`f1c200s_sdcard.img`、`zImage`、DTB、`rootfs.tar/ubi` |
 | `config/common/` | 共享的 SDK 完整文件覆盖（目录镜像 SDK 内部路径） |
 | `config/<板型>/` | 板型独有的完整文件覆盖 + `board.conf` |
 | `config/board_selection` | 当前板型 |

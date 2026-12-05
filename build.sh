@@ -2,9 +2,9 @@
 # F1C200s 4.0inch Player 固件构建
 #
 # 目录约定:
-#   FW_project/SDK/           SDK.tar.gz 解压出的源码 (uboot/kernel/rootfs)
-#   FW_project/_build_/       中间文件: dl/ 下载缓存、<板型>/{uboot,kernel,rootfs}、rootfs_overlay
-#   FW_project/_output_/      最终固件: f1c200s_nand.img / f1c200s_sdcard.img 及各分区文件
+#   FM_project/SDK/           SDK.tar.gz 解压出的源码 (uboot/kernel/rootfs)
+#   FM_project/_build_/       中间文件: dl/ 下载缓存、<板型>/{uboot,kernel,rootfs}、rootfs_overlay
+#   FM_project/_output_/      最终固件: f1c200s_nand.img / f1c200s_sdcard.img 及各分区文件
 #
 # 定制规则 (不做 patch):
 #   config/common/            所有板型共享的 SDK 完整文件覆盖, 目录镜像 SDK 内部路径
