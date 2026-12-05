@@ -85,3 +85,12 @@ INSTALL_DEPS=0 ./build.sh       # 缺少主机工具时只提示，不自动安�
 | `u-boot-sunxi-with-spl.bin`、`sunxi-spl.bin`、`u-boot.img` | U-Boot 产物 |
 | `zImage`、`<板型 DTB>` | kernel 产物 |
 | `rootfs.tar`、`rootfs.ubi` | 根文件系统（NAND 板型有 ubi） |
+
+## 支持
+
+这个工程投入了不少时间、精力和费用（工具、AI 服务订阅都是自费的）。如果它帮到了你，欢迎扫码请我喝杯咖啡，让我有动力继续维护下去。
+
+<p align="center">
+  <img src="asset_for_README/pay_to_shemesh.jpg" width="240" alt="微信赞赏码">
+</p>
+
